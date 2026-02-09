@@ -80,8 +80,10 @@
       <hr>
       <p>
         <i class="fas fa-phone"></i> {{ realtor.phone }}</p>
-      <p>
+      {% comment %} <p>
         <i class="fas fa-envelope-open"></i> {{ realtor.email }}</p>
+      <p> {% endcomment %}
+        <i class="fas fa-envelope-open"></i> <a href="mailto:{{ realtor.email }}">{{ realtor.email }}</a></p>
       </div>
     {% endfor %}
     {% else %}
