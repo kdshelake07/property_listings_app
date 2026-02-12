@@ -1,0 +1,350 @@
+is{% extends "base.html" %}
+{% block title %} | {{ listing.title }}{% endblock %}
+{% load humanize %}
+{% block content %}
+ <section id="showcase-inner" class="py-5 text-white">
+    <div class="container">
+      <div class="row text-center">
+        <div class="col-md-12">
+          <h1 class="display-4">{{ listing.title }}</h1>
+          <p class="lead">
+            <i class="fas fa-map-marker"></i>{{ listing.city }} {{ listing.state }}, {{ listing.zip }}</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Breadcrumb -->
+  <section id="bc" class="mt-3">
+    <div class="container">
+      <nav>
+        <ol class="breadcrumb">
+          <li class="breadcrumb-item">
+            <a href="{% url 'index' %}">Home</a>
+          </li>
+          <li class="breadcrumb-item">
+            <a href="{% url 'listings' %}">Listings</a>
+          </li>
+          <li class="breadcrumb-item active">{{ listing.title }}</li>
+        </ol>
+      </nav>
+    </div>
+  </section>
+
+<!--alert-->
+  {% include 'partials/_alerts.html' %}
+  <!-- Listing -->
+  <section id="listing" class="py-4">
+    <div class="container">
+      <a href="{% url 'listings' %}" class="btn btn-light mb-4">Back To Listings</a>
+      {% if user.is_superuser or can_manage and is_owner %}
+        <a href="{% url 'edit_listing' listing.id %}" class="btn btn-secondary mb-4">Edit Listing</a>
+        <form action="{% url 'delete_listing' listing.id %}" method="POST" style="display:inline;">
+          {% csrf_token %}
+          <button type="submit" class="btn btn-danger mb-4">Delete Listing</button>
+        </form>
+      {% endif %}
+      <div class="row">
+        <div class="col-md-9">
+          <!-- Home Main Image -->
+          <img src="{{ listing.photo_main.url }}" alt="" class="img-main img-fluid mb-3">
+          <!-- Thumbnails -->
+          <div class="row mb-5 thumbs">
+            {% if listing.photo_1 %}
+            <div class="col-md-2">
+              <a href="{{ listing.photo_1.url }}" data-lightbox="home-images">
+                <img src="{{ listing.photo_1.url }}" alt="" class="img-fluid">
+              </a>
+            </div>
+            {% endif %}
+            {% if listing.photo_2 %}
+            <div class="col-md-2">
+              <a href="{{ listing.photo_2.url }}" data-lightbox="home-images">
+                <img src="{{ listing.photo_2.url }}" alt="" class="img-fluid">
+              </a>
+            </div>
+            {% endif %}
+            {% if listing.photo_3 %}
+            <div class="col-md-2">
+              <a href="{{ listing.photo_3.url }}" data-lightbox="home-images">
+                <img src="{{ listing.photo_3.url }}" alt="" class="img-fluid">
+              </a>
+            </div>
+            {% endif %}
+            {% if listing.photo_4 %}
+            <div class="col-md-2">
+              <a href="{{ listing.photo_4.url }}" data-lightbox="home-images">
+                <img src="{{ listing.photo_4.url }}" alt="" class="img-fluid">
+              </a>
+            </div>
+            {% endif %}
+            {% if listing.photo_5 %}
+            <div class="col-md-2">
+              <a href="{{ listing.photo_5.url }}" data-lightbox="home-images">
+                <img src="{{ listing.photo_5.url }}" alt="" class="img-fluid">
+              </a>
+            </div>
+            {% endif %}
+            {% if listing.photo_6 %}
+            <div class="col-md-2">
+              <a href="{{ listing.photo_6.url }}" data-lightbox="home-images">
+                <img src="{{ listing.photo_6.url }}" alt="" class="img-fluid">
+              </a>
+            </div>
+            {% endif %}
+          </div>
+          <!-- Fields -->
+          <div class="row mb-5 fields">
+            <div class="col-md-6">
+              <ul class="list-group list-group-flush">
+                <li class="list-group-item text-secondary">
+                  <i class="fas fa-money-bill-alt"></i> Asking Price:
+                  <span class="float-right">${{ listing.price | intcomma }}</span>
+                </li>
+                <li class="list-group-item text-secondary">
+                  <i class="fas fa-bed"></i> Bedrooms:
+                  <span class="float-right">{{ listing.bedrooms }}</span>
+                </li>
+                <li class="list-group-item text-secondary">
+                  <i class="fas fa-bath"></i> Bathrooms:
+                  <span class="float-right">{{ listing.bathrooms }}</span>
+                </li>
+                <li class="list-group-item text-secondary">
+                  <i class="fas fa-car"></i> Garage:
+                  <span class="float-right">{{ listing.garage }}</span>
+                </li>
+              </ul>
+            </div>
+            <div class="col-md-6">
+              <ul class="list-group list-group-flush">
+                <li class="list-group-item text-secondary">
+                  <i class="fas fa-th-large"></i> Square Feet:
+                  <span class="float-right">{{ listing.sqft }}</span>
+                </li>
+                <li class="list-group-item text-secondary">
+                  <i class="fas fa-square"></i> Lot Size:
+                  <span class="float-right">{{ listing.lot_size }} Acres
+                  </span>
+                </li>
+                <li class="list-group-item text-secondary">
+                  <i class="fas fa-calendar"></i> Listing Date:
+                  <span class="float-right">{{ listing.list_date }}</span>
+                </li>
+                <li class="list-group-item text-secondary">
+                  <i class="fas fa-map-marker-alt"></i> Location:
+                  <span class="float-right text-right" style="max-width: 75%;">
+                    <a href="{% if listing.map_url %}{{ listing.map_url }}{% else %}https://www.google.com/maps/search/?api=1&query={{ listing.address|urlencode }}%2C+{{ listing.city|urlencode }}%2C+{{ listing.state|urlencode }}+{{ listing.zipcode|urlencode }}{% endif %}"
+                       onclick="openPropertyDirections(event)"
+                       title="Open directions in Google Maps">
+                      {{ listing.address }}, {{ listing.city }}, {{ listing.state }} {{ listing.zipcode }}
+                    </a>
+                  </span>
+                </li>
+                <li class="list-group-item text-secondary">
+                  <i class="fas fa-bed"></i> Realtor:
+                  <span class="float-right">{{ listing.realtor.name }}
+                  </span>
+                </li>
+
+
+              </ul>
+            </div>
+          </div>
+
+          <!-- Description -->
+          <div class="row mb-5">
+            <div class="col-md-12">
+              <h3 class="mb-3">Property Description</h3>
+              <p>{{ listing.description }}</p>
+            </div>
+          </div>
+        </div>
+        <div class="col-md-3">
+          <div class="card mb-3">
+            {% if listing.owner_profile and listing.owner_profile.photo %}
+            <img class="card-img-top" src="{{ listing.owner_profile.photo.url }}" alt="Uploader photo">
+            {% elif listing.realtor.photo %}
+            <img class="card-img-top" src="{{ listing.realtor.photo.url }}" alt="Realtor photo">
+            {% endif %}
+            <div class="card-body">
+              <h5 class="card-title">Property Uploader</h5>
+              <h6 class="text-secondary">
+                {% if listing.owner_profile %}
+                  {{ listing.owner_profile.user.get_full_name|default:listing.owner_profile.user.username }}
+                {% else %}
+                  {{ listing.realtor.name }}
+                {% endif %}
+              </h6>
+            </div>
+          </div>
+          {% if can_review %}
+            <button class="btn-primary btn-block btn-lg mb-2" data-toggle="modal" data-target="#inquiryModal">Make An Inquiry</button>
+          {% endif %}
+          <button class="btn btn-outline-primary btn-block mb-2" type="button" onclick="openShareOptions()">
+            Share Listing
+          </button>
+          <div id="shareOptions" class="card p-2" style="display:none;">
+            <a class="btn btn-sm btn-success mb-1" target="_blank" rel="noopener"
+              href="https://wa.me/?text={{ request.build_absolute_uri|urlencode }}">WhatsApp</a>
+            <a class="btn btn-sm btn-info mb-1" target="_blank" rel="noopener"
+              href="https://t.me/share/url?url={{ request.build_absolute_uri|urlencode }}&text={{ listing.title|urlencode }}">Telegram</a>
+            <a class="btn btn-sm btn-dark mb-1" target="_blank" rel="noopener"
+              href="https://twitter.com/intent/tweet?url={{ request.build_absolute_uri|urlencode }}&text={{ listing.title|urlencode }}">X</a>
+            <a class="btn btn-sm btn-primary mb-1" target="_blank" rel="noopener"
+              href="https://www.facebook.com/sharer/sharer.php?u={{ request.build_absolute_uri|urlencode }}">Facebook</a>
+            <a class="btn btn-sm btn-secondary mb-1" target="_blank" rel="noopener"
+              href="https://www.linkedin.com/sharing/share-offsite/?url={{ request.build_absolute_uri|urlencode }}">LinkedIn</a>
+            <a class="btn btn-sm btn-warning mb-1" target="_blank" rel="noopener"
+              href="mailto:?subject={{ listing.title|urlencode }}&body={{ request.build_absolute_uri|urlencode }}">Email</a>
+            <button class="btn btn-sm btn-outline-secondary" type="button" onclick="copyListingLink()">Copy Link</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="pb-4">
+    <div class="container">
+      <h4>Ratings & Reviews</h4>
+      <p>Average Rating: <strong>{{ average_rating }}/5</strong> ({{ review_count }} reviews)</p>
+      {% if can_review %}
+      <form method="POST" action="{% url 'add_review' listing.id %}" class="mb-4">
+        {% csrf_token %}
+        <div class="form-group">
+          <label>Rating</label>
+          <select name="rating" class="form-control" required>
+            <option value="5">5 - Excellent</option>
+            <option value="4">4 - Good</option>
+            <option value="3">3 - Average</option>
+            <option value="2">2 - Below Average</option>
+            <option value="1">1 - Poor</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Review</label>
+          <textarea name="comment" class="form-control" rows="3"></textarea>
+        </div>
+        <button type="submit" class="btn btn-secondary">Submit Review</button>
+      </form>
+      {% endif %}
+      {% for review in reviews %}
+      <div class="card mb-2">
+        <div class="card-body">
+          <p class="mb-1"><strong>{{ review.user.username }}</strong> rated {{ review.rating }}/5</p>
+          <p class="mb-0">{{ review.comment }}</p>
+        </div>
+      </div>
+      {% empty %}
+      <p>No reviews yet.</p>
+      {% endfor %}
+    </div>
+  </section>
+
+  <!-- Inquiry Modal -->
+  {% if can_review %}
+  <div class="modal fade" id="inquiryModal" role="dialog">
+    <div class="modal-dialog">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h5 class="modal-title" id="inquiryModalLabel">Make An Inquiry</h5>
+          <button type="button" class="close" data-dismiss="modal">
+            <span>&times;</span>
+          </button>
+        </div>
+        <div class="modal-body">
+          <form method="POST" action="{% url 'contact' %}">
+            {% csrf_token %}
+            {% if user.is_authenticated %}
+              <input type="hidden" name="user_id" value="{{ user.id }}">
+              {% else %}
+              <input type="hidden" name="user_id" value="0">
+            {% endif %}
+            <input type="hidden" name="realtor_email" value="{{ listing.realtor.email }}">
+            <input type="hidden" name="listing_id" value="{{ listing.id }}">
+            <div class="form-group">
+              <label for="property_name" class="col-form-label">Property:</label>
+              <input type="text" name="listing" class="form-control" value="{{ listing.title}}">
+            </div>
+            <div class="form-group">
+              <label for="name" class="col-form-label">Name:</label>
+              <input type="text" name="name" class="form-control" {% if user.is_authenticated %}value="{{ user.first_name }} {{ user.last_name }}" {% endif %} required>
+            </div>
+            <div class="form-group">
+              <label for="email" class="col-form-label">Email:</label>
+              <input type="email" name="email" class="form-control" {% if user.is_authenticated %}value="{{ user.email }}" {% endif %} required>
+            </div>
+            <div class="form-group">
+              <label for="phone" class="col-form-label">Phone:</label>
+              <input type="text" name="phone" class="form-control">
+            </div>
+            <div class="form-group">
+              <label for="message" class="col-form-label">Message:</label>
+              <textarea name="message" class="form-control"></textarea>
+            </div>
+            <hr>
+            <input type="submit" value="Send" class="btn btn-block btn-secondary">
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+  {% endif %}
+  <script>
+    function openPropertyDirections(event) {
+      if (event) event.preventDefault();
+      const destinationAddress = "{{ listing.address|escapejs }}, {{ listing.city|escapejs }}, {{ listing.state|escapejs }} {{ listing.zipcode|escapejs }}";
+      const destination = encodeURIComponent(destinationAddress);
+      const mapUrl = "{{ listing.map_url|default:''|escapejs }}";
+
+      if (mapUrl) {
+        window.open(mapUrl, "_blank");
+        return;
+      }
+
+      function openWithoutOrigin() {
+        window.open(
+          "https://www.google.com/maps/dir/?api=1&destination=" + destination + "&travelmode=driving",
+          "_blank"
+        );
+      }
+
+      if (!navigator.geolocation) {
+        openWithoutOrigin();
+        return;
+      }
+
+      navigator.geolocation.getCurrentPosition(
+        function (position) {
+          const origin = position.coords.latitude + "," + position.coords.longitude;
+          window.open(
+            "https://www.google.com/maps/dir/?api=1&origin=" + encodeURIComponent(origin) + "&destination=" + destination + "&travelmode=driving",
+            "_blank"
+          );
+        },
+        function () {
+          openWithoutOrigin();
+        },
+        { enableHighAccuracy: true, timeout: 8000, maximumAge: 300000 }
+      );
+    }
+
+    function openShareOptions() {
+      const url = window.location.href;
+      const title = "{{ listing.title|escapejs }}";
+
+      if (navigator.share) {
+        navigator.share({ title: title, url: url }).catch(function () {});
+        return;
+      }
+
+      const panel = document.getElementById("shareOptions");
+      panel.style.display = panel.style.display === "none" ? "block" : "none";
+    }
+
+    function copyListingLink() {
+      navigator.clipboard.writeText(window.location.href).then(function () {
+        alert("Listing link copied");
+      });
+    }
+  </script>
+{% endblock  %}

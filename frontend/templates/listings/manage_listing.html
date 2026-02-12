@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %} | {{ mode }} Listing {% endblock %}
+{% block content %}
+<section id="register" class="bg-light py-5">
+  <div class="container">
+    <div class="row">
+      <div class="col-md-10 mx-auto">
+        <div class="card">
+          <div class="card-header bg-primary text-white">
+            <h4>{{ mode }} Listing</h4>
+          </div>
+          <div class="card-body">
+            {% include 'partials/_alerts.html' %}
+            <form method="POST" enctype="multipart/form-data">
+              {% csrf_token %}
+              {{ form.as_p }}
+              <button type="submit" class="btn btn-secondary">{{ mode }} Listing</button>
+            </form>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+{% endblock %}
