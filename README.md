@@ -1,89 +1,66 @@
-# RE_Properties_Listings
+# RE Properties Listings
 
-A Django-based real estate property listings application. This project provides models, admin, views and templates for managing property listings, realtors, contacts, and pages. It includes static assets and media handling for property photos.
+Real-estate platform with role-based accounts (`Normal User`, `Agent`, `Developer`), listing management, inquiries, and reviews.
 
-## Features
-- Property listings with images
-- Realtor profiles and contact management
-- Basic search and listing pages
-- Admin interface customization
+## Architecture
+- `backend` (Django apps + API): business logic, auth, models, admin.
+- `frontend` (Django template frontend): HTML templates and static assets.
 
-## Tech Stack
-- Python 3.10+
-- Django 4.x
-- SQLite (default) — configurable in `sonita_properties/settings.py`
+Current repository layout:
 
-## Repository Structure (high-level)
-- `listings/` — property models, views, urls
-- `realtors/` — realtor models and views
-- `contacts/` — contact forms and models
-- `accounts/` — user accounts and auth views
-- `pages/` — static site pages (about, index)
-- `media/` — uploaded property photos
-- `static/` — project static assets (css/js)
-- `sonita_properties/` — project settings and wsgi/asgi
-
-## Setup & Installation
-1. Create and activate a virtual environment:
-
-```bash
-python -m venv venv
-venv\Scripts\activate
+```text
+property_listing_backend/
+|-- accounts/                     # auth, profiles, role dashboards
+|-- api/                          # DRF endpoints
+|-- contacts/                     # inquiries
+|-- listings/                     # listings + reviews + CRUD
+|-- pages/                        # home/about pages
+|-- realtors/                     # realtor model support
+|-- property_listing_backend/     # Django project config (settings/urls)
+|-- frontend/
+|   |-- templates/                # all HTML templates
+|   '-- static/                   # source static files (css/js/img/webfonts)
+|-- docs/
+|-- manage.py
+|-- requirements.txt
+|-- .env.example
+'-- .gitignore
 ```
 
-2. Install dependencies:
-
-```bash
+## Quick Start
+1. Create venv and install deps:
+```powershell
+python -m venv .venv
+.\.venv\Scripts\activate
 pip install -r requirements.txt
 ```
 
-3. Configure settings (optional):
-- Edit `sonita_properties/settings.py` for database, `ALLOWED_HOSTS`, and media/static paths.
+2. Configure env:
+```powershell
+Copy-Item .env.example .env
+```
+Then edit `.env`.
 
-4. Apply migrations:
-
-```bash
+3. Run migrations:
+```powershell
 python manage.py migrate
 ```
 
-5. Create a superuser to access Django admin:
-
-```bash
-python manage.py createsuperuser
-```
-
-6. Collect static files (production):
-
-```bash
-python manage.py collectstatic
-```
-
-7. Run the development server:
-
-```bash
+4. Run server:
+```powershell
 python manage.py runserver
 ```
 
-Open http://127.0.0.1:8000/ to view the site and http://127.0.0.1:8000/admin/ for the admin.
+## GitHub Ready Checklist
+- `.venv/`, `media/`, `staticfiles/`, `.env` are ignored.
+- Use `.env.example` for safe config sharing.
+- Keep generated assets out of git (`collectstatic` output goes to `staticfiles/`).
+- Add a license before publishing publicly.
 
-## Media & Static
-- Uploaded images are stored in the `media/` directory. Ensure `MEDIA_ROOT` and `MEDIA_URL` are configured in settings.
-- Static files are under the `static/` directory; during development Django serves them automatically when `DEBUG=True`.
-
-## Running Tests
-
-```bash
+## Useful Commands
+```powershell
+python manage.py check
 python manage.py test
+python manage.py createsuperuser
+python manage.py collectstatic --noinput
 ```
-
-## Contributing
-PRs and issues welcome. When contributing, please:
-- Fork the repo and create a feature branch
-- Add tests for significant changes
-- Keep changes focused and well-documented
-
-## License
-This project does not include an explicit license file. Add a `LICENSE` if you want to define terms.
-
-## Contact
-For questions, open an issue in the repository or contact the project owner.

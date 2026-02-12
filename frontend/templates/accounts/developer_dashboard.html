@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% load humanize %}
+{% block title%} | Developer Dashboard {% endblock %}
+{% block content %}
+<section id="showcase-inner" class="py-5 text-white">
+  <div class="container">
+    <div class="row text-center">
+      <div class="col-md-12">
+        <h1 class="display-4">Developer Dashboard</h1>
+      </div>
+    </div>
+  </div>
+</section>
+<br>
+{% include 'partials/_alerts.html' %}
+<section class="py-4">
+  <div class="container">
+    <h2>Welcome {{ user.first_name }}</h2>
+    {% if profile.photo %}
+    <div class="mb-3">
+      <img src="{{ profile.photo.url }}" alt="{{ user.username }} profile photo" style="width: 140px; height: 140px; object-fit: cover; border-radius: 50%;">
+    </div>
+    {% else %}
+    <p>
+      No profile photo uploaded.
+      <a href="{% url 'edit_profile' %}">Upload profile photo</a>
+    </p>
+    {% endif %}
+    <p>
+      <a class="btn btn-primary btn-sm" href="{% url 'create_listing' %}">Upload Property</a>
+      <a class="btn btn-outline-primary btn-sm" href="{% url 'edit_profile' %}">Edit Profile</a>
+    </p>
+
+    <div class="row mb-4">
+      <div class="col-md-6">
+        <div class="card">
+          <div class="card-body">
+            <h5>Total Properties</h5>
+            <p class="h3">{{ listing_count }}</p>
+          </div>
+        </div>
+      </div>
+      <div class="col-md-6">
+        <div class="card">
+          <div class="card-body">
+            <h5>Total Portfolio Value</h5>
+            <p class="h3">${{ total_value|intcomma }}</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <h4>Your Properties</h4>
+    {% if listings %}
+    <table class="table">
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Title</th>
+          <th>Price</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for item in listings %}
+        <tr>
+          <td>{{ item.id }}</td>
+          <td>{{ item.title }}</td>
+          <td>${{ item.price|intcomma }}</td>
+          <td>
+            <a class="btn btn-light" href="{% url 'listing' item.id %}">View</a>
+            <a class="btn btn-secondary" href="{% url 'edit_listing' item.id %}">Edit</a>
+            <form action="{% url 'delete_listing' item.id %}" method="POST" style="display:inline;">
+              {% csrf_token %}
+              <button class="btn btn-danger" type="submit">Delete</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p>No properties uploaded yet.</p>
+    {% endif %}
+  </div>
+</section>
+{% endblock content %}

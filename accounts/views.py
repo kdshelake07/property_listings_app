@@ -1,72 +1,247 @@
-
-from django.shortcuts import redirect, render
+from django.shortcuts import get_object_or_404, redirect, render
 from django.contrib import messages, auth
 from django.contrib.auth.models import User
+from django.contrib.auth.decorators import login_required
 
-from contacts.models import Contact 
+from contacts.models import Contact
+from listings.models import Listing
+from realtors.models import Realtor
+from .models import UserProfile
 # Create your views here.
 
+ALLOWED_REGISTRATION_ROLES = {
+    UserProfile.ROLE_USER,
+    UserProfile.ROLE_AGENT,
+    UserProfile.ROLE_DEVELOPER,
+}
+
+
+def _get_or_create_profile(user):
+    profile, _ = UserProfile.objects.get_or_create(
+        user=user, defaults={"role": UserProfile.ROLE_USER}
+    )
+    return profile
+
+
+def _dashboard_name_for_role(role):
+    if role == UserProfile.ROLE_AGENT:
+        return "agent_dashboard"
+    if role == UserProfile.ROLE_DEVELOPER:
+        return "developer_dashboard"
+    return "dashboard"
+
+
+def _redirect_if_authenticated(request):
+    if not request.user.is_authenticated:
+        return None
+    profile = _get_or_create_profile(request.user)
+    return redirect(_dashboard_name_for_role(profile.role))
+
+
+def _update_profile_from_request(profile, request):
+    profile.phone = request.POST.get("phone", profile.phone)
+    profile.bio = request.POST.get("bio", profile.bio)
+    if request.FILES.get("photo"):
+        profile.photo = request.FILES["photo"]
+    profile.save()
+
+
+def _sync_realtor_for_profile(profile):
+    if profile.role not in (UserProfile.ROLE_AGENT, UserProfile.ROLE_DEVELOPER):
+        return None
+
+    full_name = f"{profile.user.first_name} {profile.user.last_name}".strip()
+    name = full_name or profile.user.username
+    realtor, _ = Realtor.objects.get_or_create(
+        email=profile.user.email,
+        defaults={
+            "name": name,
+            "phone": profile.phone or "",
+            "description": profile.bio,
+            "photo": profile.photo,
+        },
+    )
+    realtor.name = name
+    realtor.phone = profile.phone or realtor.phone
+    realtor.description = profile.bio
+    if profile.photo:
+        realtor.photo = profile.photo
+    realtor.save()
+    return realtor
+
+
 def register(request):
-    if request.method == 'POST':
-        #Get form values
-        first_name = request.POST['first_name']
-        last_name = request.POST['last_name']
-        username = request.POST['username']
-        email = request.POST['email']
-        password = request.POST['password']
-        password2 = request.POST['password2']
-        #check if passwords match
-        if password == password2:
-            #check username
-            if User.objects.filter(username=username).exists():
-                messages.error(request, 'That username is taken')
-                return redirect('register')
-            else:
-                if User.objects.filter(email=email).exists():
-                    messages.error(request, 'That email is being used')
-                    return redirect('register')
-                else:
-                    #looks good
-                    user = User.objects.create_user(username=username, password=password, email=email, first_name=first_name, last_name=last_name)
-                    #login after register
-                    # auth.login(request, user)
-                    # messages.success(request, 'You are now logged in')
-                    # return redirect('index')
-                    user.save()
-                    messages.success(request, 'You are now registered and can log in')
-                    return redirect('login')
-        else:
-            messages.error(request, 'Passwords do not match')
-            return redirect('register')
-    else:
-        return render(request, 'accounts/register.html')
+    authenticated_redirect = _redirect_if_authenticated(request)
+    if authenticated_redirect:
+        return authenticated_redirect
+
+    if request.method == "POST":
+        first_name = request.POST["first_name"]
+        last_name = request.POST["last_name"]
+        username = request.POST["username"]
+        email = request.POST["email"]
+        password = request.POST["password"]
+        password2 = request.POST["password2"]
+        role = request.POST.get("role", UserProfile.ROLE_USER)
+        phone = request.POST.get("phone", "")
+        bio = request.POST.get("bio", "")
+        photo = request.FILES.get("photo")
+
+        if role not in ALLOWED_REGISTRATION_ROLES:
+            messages.error(request, "Invalid account type selected")
+            return redirect("register")
+
+        if password != password2:
+            messages.error(request, "Passwords do not match")
+            return redirect("register")
+
+        if User.objects.filter(username=username).exists():
+            messages.error(request, "That username is taken")
+            return redirect("register")
+
+        if User.objects.filter(email=email).exists():
+            messages.error(request, "That email is being used")
+            return redirect("register")
+
+        user = User.objects.create_user(
+            username=username,
+            password=password,
+            email=email,
+            first_name=first_name,
+            last_name=last_name,
+        )
+        profile = _get_or_create_profile(user)
+        profile.role = role
+        profile.phone = phone
+        profile.bio = bio
+        if photo:
+            profile.photo = photo
+        profile.save()
+        _sync_realtor_for_profile(profile)
+
+        messages.success(request, "Registration successful. Please log in.")
+        return redirect("login")
+
+    return render(request, "accounts/register.html")
 
 
 def login(request):
-    if request.method == 'POST':
-        username = request.POST['username']
-        password = request.POST['password']
+    authenticated_redirect = _redirect_if_authenticated(request)
+    if authenticated_redirect:
+        return authenticated_redirect
 
+    if request.method == "POST":
+        username = request.POST["username"]
+        password = request.POST["password"]
         user = auth.authenticate(username=username, password=password)
+        if user is None:
+            messages.error(request, "Invalid credentials")
+            return redirect("login")
+        profile = _get_or_create_profile(user)
+        auth.login(request, user)
+        messages.success(request, "You are now logged in")
+        return redirect(_dashboard_name_for_role(profile.role))
+    return render(request, "accounts/login.html")
 
-        if user is not None:
-            auth.login(request, user)
-            messages.success(request, 'You are now logged in')
-            return redirect('dashboard')
-        else:
-            messages.error(request, 'Invalid credentials')
-            return redirect('login')
-    else:
-        return render(request, 'accounts/login.html')
 
 def logout(request):
-     if request.method == 'POST':
+    if request.method == "POST":
         auth.logout(request)
-        messages.success(request, 'You are now logged out')
-        return redirect('index')
+        messages.success(request, "You are now logged out")
+    return redirect("index")
 
+
+@login_required(login_url="login")
 def dashboard(request):
-    user_contacts = Contact.objects.order_by('-contact_date').filter(user_id=request.user.id)
-    context = {'contacts': user_contacts}
-    return render(request, 'accounts/dashboard.html', context)
+    profile = _get_or_create_profile(request.user)
+    if profile.role != UserProfile.ROLE_USER:
+        return redirect(_dashboard_name_for_role(profile.role))
+
+    user_contacts = Contact.objects.order_by("-contact_date").filter(user_id=request.user.id)
+    context = {"contacts": user_contacts, "profile": profile}
+    return render(request, "accounts/dashboard.html", context)
+
+
+@login_required(login_url="login")
+def agent_dashboard(request):
+    profile = _get_or_create_profile(request.user)
+    if profile.role != UserProfile.ROLE_AGENT:
+        messages.error(request, "Only agents can access this dashboard")
+        return redirect("dashboard")
+
+    my_listings = Listing.objects.filter(owner_profile=profile).order_by("-list_date")
+    listing_ids = my_listings.values_list("id", flat=True)
+    inquiries = Contact.objects.filter(listing_id__in=listing_ids).order_by("-contact_date")
+    context = {
+        "profile": profile,
+        "listings": my_listings,
+        "inquiries": inquiries,
+    }
+    return render(request, "accounts/agent_dashboard.html", context)
+
+
+@login_required(login_url="login")
+def developer_dashboard(request):
+    profile = _get_or_create_profile(request.user)
+    if profile.role != UserProfile.ROLE_DEVELOPER:
+        messages.error(request, "Only developers can access this dashboard")
+        return redirect("dashboard")
+
+    my_listings = Listing.objects.filter(owner_profile=profile).order_by("-list_date")
+    listing_count = my_listings.count()
+    total_value = sum(item.price for item in my_listings)
+    context = {
+        "profile": profile,
+        "listings": my_listings,
+        "listing_count": listing_count,
+        "total_value": total_value,
+    }
+    return render(request, "accounts/developer_dashboard.html", context)
+
+
+@login_required(login_url="login")
+def edit_profile(request):
+    profile = _get_or_create_profile(request.user)
+    if request.method == "POST":
+        request.user.first_name = request.POST.get("first_name", request.user.first_name)
+        request.user.last_name = request.POST.get("last_name", request.user.last_name)
+        request.user.email = request.POST.get("email", request.user.email)
+        request.user.save()
+
+        _update_profile_from_request(profile, request)
+        _sync_realtor_for_profile(profile)
+        messages.success(request, "Profile updated")
+        return redirect(_dashboard_name_for_role(profile.role))
+
+    return render(request, "accounts/edit_profile.html", {"profile": profile})
+
+
+@login_required(login_url="login")
+def delete_inquiry(request, inquiry_id):
+    inquiry = get_object_or_404(Contact, id=inquiry_id, user_id=request.user.id)
+    inquiry.delete()
+    messages.success(request, "Inquiry removed")
+    return redirect("dashboard")
+
+
+@login_required(login_url="login")
+def upgrade_role(request):
+    profile = _get_or_create_profile(request.user)
+    if profile.role != UserProfile.ROLE_USER:
+        messages.error(request, "Only normal users can upgrade account type")
+        return redirect(_dashboard_name_for_role(profile.role))
+
+    if request.method == "POST":
+        new_role = request.POST.get("role")
+        if new_role not in {UserProfile.ROLE_AGENT, UserProfile.ROLE_DEVELOPER}:
+            messages.error(request, "Select a valid role")
+            return redirect("upgrade_role")
+
+        profile.role = new_role
+        _update_profile_from_request(profile, request)
+        _sync_realtor_for_profile(profile)
+        messages.success(request, "Account upgraded successfully")
+        return redirect(_dashboard_name_for_role(profile.role))
+
+    return render(request, "accounts/upgrade_role.html", {"profile": profile})
 
