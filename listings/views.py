@@ -3,65 +3,57 @@ from django.contrib.auth.decorators import login_required
 from django.shortcuts import get_object_or_404, redirect, render
 
 from accounts.models import UserProfile
+from django.core.paginator import Paginator
 from realtors.models import Realtor
 
+from .choices import bedroom_choices, price_choices, state_choices
 from .forms import ListingForm, ListingReviewForm
-from .models import Listing
-from django.core.paginator import Paginator, EmptyPage, PageNotAnInteger
-from .choices import price_choices, bedroom_choices, state_choices
-from .models import ListingReview
+from .models import Listing, ListingReview
 
 # Create your views here.
 def listings(request):
-    listings = Listing.objects.all().order_by('-list_date').filter(is_published=True)
+    listings = Listing.objects.filter(is_published=True).order_by("-list_date")
     paginator = Paginator(listings, 6) 
-    page = request.GET.get('page')
+    page = request.GET.get("page")
     paged_listings = paginator.get_page(page)
     context = {
-        'listings': paged_listings
+        "listings": paged_listings
     }
-    return render(request, 'listings/listings.html', context)
+    return render(request, "listings/listings.html", context)
+
+
 def search(request):
-    query_list = Listing.objects.all().order_by('-list_date')
-    # Keywords
-    if 'keywords' in request.GET:
-        keywords = request.GET['keywords']
-        if keywords:
-            query_list = query_list.filter(description__icontains=keywords)
-            
-    # City
-    if 'city' in request.GET:
-        city = request.GET['city']
-        if city:
-            query_list = query_list.filter(city__iexact=city)
-    # State
-    if 'state' in request.GET:
-        state = request.GET['state']
-        if state:
-            query_list = query_list.filter(state__iexact=state)
-    # Bedrooms
-    if 'bedrooms' in request.GET:
-        bedrooms = request.GET['bedrooms']
-        if bedrooms:
-            query_list = query_list.filter(bedrooms__lte=bedrooms)
-    # Price
-    if 'price' in request.GET:
-        price = request.GET['price']
-        if price:
-            query_list = query_list.filter(price__lte=price)
-    
+    query_list = Listing.objects.filter(is_published=True).order_by("-list_date")
+    keywords = request.GET.get("keywords")
+    city = request.GET.get("city")
+    state = request.GET.get("state")
+    bedrooms = request.GET.get("bedrooms")
+    price = request.GET.get("price")
+
+    if keywords:
+        query_list = query_list.filter(description__icontains=keywords)
+    if city:
+        query_list = query_list.filter(city__iexact=city)
+    if state:
+        query_list = query_list.filter(state__iexact=state)
+    if bedrooms:
+        query_list = query_list.filter(bedrooms__lte=bedrooms)
+    if price:
+        query_list = query_list.filter(price__lte=price)
+
     context = {
-        'state_choices': state_choices,
-        'bedroom_choices': bedroom_choices,
-        'price_choices': price_choices,
-        'listings': query_list,
-        'values': request.GET
+        "state_choices": state_choices,
+        "bedroom_choices": bedroom_choices,
+        "price_choices": price_choices,
+        "listings": query_list,
+        "values": request.GET,
     }
-    return render(request, 'listings/search.html', context)
+    return render(request, "listings/search.html", context)
+
 
 def listing(request, listing_id):
-    listing = get_object_or_404(Listing, pk=listing_id)
-    reviews = listing.reviews.select_related("user")
+    listing_obj = get_object_or_404(Listing, pk=listing_id)
+    reviews = listing_obj.reviews.select_related("user")
     review_count = reviews.count()
     average_rating = (
         sum(item.rating for item in reviews) / review_count if review_count else 0
@@ -75,10 +67,10 @@ def listing(request, listing_id):
         )
         can_review = profile.role == UserProfile.ROLE_USER
         can_manage = _can_manage_listings(profile)
-        is_owner = listing.owner_profile_id == profile.id
+        is_owner = listing_obj.owner_profile_id == profile.id
     
     context = {
-        "listing": listing,
+        "listing": listing_obj,
         "reviews": reviews,
         "review_count": review_count,
         "average_rating": round(average_rating, 1),

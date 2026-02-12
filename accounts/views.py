@@ -9,6 +9,12 @@ from realtors.models import Realtor
 from .models import UserProfile
 # Create your views here.
 
+ALLOWED_REGISTRATION_ROLES = {
+    UserProfile.ROLE_USER,
+    UserProfile.ROLE_AGENT,
+    UserProfile.ROLE_DEVELOPER,
+}
+
 
 def _get_or_create_profile(user):
     profile, _ = UserProfile.objects.get_or_create(
@@ -23,6 +29,21 @@ def _dashboard_name_for_role(role):
     if role == UserProfile.ROLE_DEVELOPER:
         return "developer_dashboard"
     return "dashboard"
+
+
+def _redirect_if_authenticated(request):
+    if not request.user.is_authenticated:
+        return None
+    profile = _get_or_create_profile(request.user)
+    return redirect(_dashboard_name_for_role(profile.role))
+
+
+def _update_profile_from_request(profile, request):
+    profile.phone = request.POST.get("phone", profile.phone)
+    profile.bio = request.POST.get("bio", profile.bio)
+    if request.FILES.get("photo"):
+        profile.photo = request.FILES["photo"]
+    profile.save()
 
 
 def _sync_realtor_for_profile(profile):
@@ -50,9 +71,9 @@ def _sync_realtor_for_profile(profile):
 
 
 def register(request):
-    if request.user.is_authenticated:
-        profile = _get_or_create_profile(request.user)
-        return redirect(_dashboard_name_for_role(profile.role))
+    authenticated_redirect = _redirect_if_authenticated(request)
+    if authenticated_redirect:
+        return authenticated_redirect
 
     if request.method == "POST":
         first_name = request.POST["first_name"]
@@ -66,11 +87,7 @@ def register(request):
         bio = request.POST.get("bio", "")
         photo = request.FILES.get("photo")
 
-        if role not in {
-            UserProfile.ROLE_USER,
-            UserProfile.ROLE_AGENT,
-            UserProfile.ROLE_DEVELOPER,
-        }:
+        if role not in ALLOWED_REGISTRATION_ROLES:
             messages.error(request, "Invalid account type selected")
             return redirect("register")
 
@@ -97,7 +114,8 @@ def register(request):
         profile.role = role
         profile.phone = phone
         profile.bio = bio
-        profile.photo = photo
+        if photo:
+            profile.photo = photo
         profile.save()
         _sync_realtor_for_profile(profile)
 
@@ -108,9 +126,9 @@ def register(request):
 
 
 def login(request):
-    if request.user.is_authenticated:
-        profile = _get_or_create_profile(request.user)
-        return redirect(_dashboard_name_for_role(profile.role))
+    authenticated_redirect = _redirect_if_authenticated(request)
+    if authenticated_redirect:
+        return authenticated_redirect
 
     if request.method == "POST":
         username = request.POST["username"]
@@ -130,7 +148,7 @@ def logout(request):
     if request.method == "POST":
         auth.logout(request)
         messages.success(request, "You are now logged out")
-        return redirect("index")
+    return redirect("index")
 
 
 @login_required(login_url="login")
@@ -190,11 +208,7 @@ def edit_profile(request):
         request.user.email = request.POST.get("email", request.user.email)
         request.user.save()
 
-        profile.phone = request.POST.get("phone", profile.phone)
-        profile.bio = request.POST.get("bio", profile.bio)
-        if request.FILES.get("photo"):
-            profile.photo = request.FILES.get("photo")
-        profile.save()
+        _update_profile_from_request(profile, request)
         _sync_realtor_for_profile(profile)
         messages.success(request, "Profile updated")
         return redirect(_dashboard_name_for_role(profile.role))
@@ -224,11 +238,7 @@ def upgrade_role(request):
             return redirect("upgrade_role")
 
         profile.role = new_role
-        profile.phone = request.POST.get("phone", profile.phone)
-        profile.bio = request.POST.get("bio", profile.bio)
-        if request.FILES.get("photo"):
-            profile.photo = request.FILES.get("photo")
-        profile.save()
+        _update_profile_from_request(profile, request)
         _sync_realtor_for_profile(profile)
         messages.success(request, "Account upgraded successfully")
         return redirect(_dashboard_name_for_role(profile.role))
