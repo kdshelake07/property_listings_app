@@ -35,6 +35,7 @@ class Listing(models.Model):
     photo_6 = models.ImageField(upload_to='photos/%Y/%m/%d/', blank=True)
     is_published = models.BooleanField(default=True)
     list_date = models.DateTimeField(default=datetime.now, blank=True)
+    
 
     def __str__(self):
         return self.title
@@ -49,6 +50,7 @@ class Listing(models.Model):
             models.Index(fields=["price"]),
             models.Index(fields=["bedrooms"]),
         ]
+        db_table = 'listings'
 
 
 class ListingReview(models.Model):
@@ -67,6 +69,7 @@ class ListingReview(models.Model):
     class Meta:
         unique_together = ("listing", "user")
         ordering = ["-created_at"]
+        db_table = 'listing_reviews'
 
     def __str__(self):
         return f"{self.listing_id} - {self.user.username} ({self.rating})"

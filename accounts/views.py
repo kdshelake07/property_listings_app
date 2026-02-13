@@ -119,8 +119,9 @@ def register(request):
         profile.save()
         _sync_realtor_for_profile(profile)
 
-        messages.success(request, "Registration successful. Please log in.")
-        return redirect("login")
+        auth.login(request, user)
+        messages.success(request, "Registration successful. You are now logged in.")
+        return redirect(_dashboard_name_for_role(profile.role))
 
     return render(request, "accounts/register.html")
 

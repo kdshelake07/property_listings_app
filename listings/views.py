@@ -52,6 +52,10 @@ def search(request):
 
 
 def listing(request, listing_id):
+    if not request.user.is_authenticated:
+        messages.info(request, "Please register or log in to view property details")
+        return redirect("register")
+
     listing_obj = get_object_or_404(Listing, pk=listing_id)
     reviews = listing_obj.reviews.select_related("user")
     review_count = reviews.count()

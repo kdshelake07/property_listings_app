@@ -21,6 +21,8 @@ class UserProfile(models.Model):
     photo = models.ImageField(upload_to="profile_photos/", blank=True, null=True)
     phone = models.CharField(max_length=20, blank=True)
     bio = models.TextField(blank=True)
+    class Meta:
+        db_table = 'user_profiles'
 
     def __str__(self):
         return f"{self.user.username} ({self.role})"

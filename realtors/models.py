@@ -9,6 +9,8 @@ class Realtor(models.Model):
     email = models.EmailField()
     is_mvp = models.BooleanField(default=False)
     hire_date = models.DateTimeField(default=datetime.now, blank=True)
+    class Meta:
+        db_table = 'realtors'
 
     def __str__(self):
         return self.name
