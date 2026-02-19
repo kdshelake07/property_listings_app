@@ -1,13 +1,14 @@
-from django.shortcuts import get_object_or_404, redirect, render
-from django.contrib import messages, auth
+from django.contrib import auth, messages
+from django.contrib.auth.mixins import LoginRequiredMixin
 from django.contrib.auth.models import User
-from django.contrib.auth.decorators import login_required
+from django.shortcuts import get_object_or_404, redirect, render
+from django.views import View
 
 from contacts.models import Contact
 from listings.models import Listing
 from realtors.models import Realtor
+
 from .models import UserProfile
-# Create your views here.
 
 ALLOWED_REGISTRATION_ROLES = {
     UserProfile.ROLE_USER,
@@ -16,14 +17,14 @@ ALLOWED_REGISTRATION_ROLES = {
 }
 
 
-def _get_or_create_profile(user):
+def get_or_create_profile(user):
     profile, _ = UserProfile.objects.get_or_create(
         user=user, defaults={"role": UserProfile.ROLE_USER}
     )
     return profile
 
 
-def _dashboard_name_for_role(role):
+def dashboard_name_for_role(role):
     if role == UserProfile.ROLE_AGENT:
         return "agent_dashboard"
     if role == UserProfile.ROLE_DEVELOPER:
@@ -31,14 +32,14 @@ def _dashboard_name_for_role(role):
     return "dashboard"
 
 
-def _redirect_if_authenticated(request):
+def redirect_if_authenticated(request):
     if not request.user.is_authenticated:
         return None
-    profile = _get_or_create_profile(request.user)
-    return redirect(_dashboard_name_for_role(profile.role))
+    profile = get_or_create_profile(request.user)
+    return redirect(dashboard_name_for_role(profile.role))
 
 
-def _update_profile_from_request(profile, request):
+def update_profile_from_request(profile, request):
     profile.phone = request.POST.get("phone", profile.phone)
     profile.bio = request.POST.get("bio", profile.bio)
     if request.FILES.get("photo"):
@@ -46,7 +47,7 @@ def _update_profile_from_request(profile, request):
     profile.save()
 
 
-def _sync_realtor_for_profile(profile):
+def sync_realtor_for_profile(profile):
     if profile.role not in (UserProfile.ROLE_AGENT, UserProfile.ROLE_DEVELOPER):
         return None
 
@@ -70,12 +71,21 @@ def _sync_realtor_for_profile(profile):
     return realtor
 
 
-def register(request):
-    authenticated_redirect = _redirect_if_authenticated(request)
-    if authenticated_redirect:
-        return authenticated_redirect
+class RedirectAuthenticatedMixin:
+    def dispatch(self, request, *args, **kwargs):
+        authenticated_redirect = redirect_if_authenticated(request)
+        if authenticated_redirect:
+            return authenticated_redirect
+        return super().dispatch(request, *args, **kwargs)
 
-    if request.method == "POST":
+
+class RegisterView(RedirectAuthenticatedMixin, View):
+    template_name = "accounts/register.html"
+
+    def get(self, request):
+        return render(request, self.template_name)
+
+    def post(self, request):
         first_name = request.POST["first_name"]
         last_name = request.POST["last_name"]
         username = request.POST["username"]
@@ -110,139 +120,170 @@ def register(request):
             first_name=first_name,
             last_name=last_name,
         )
-        profile = _get_or_create_profile(user)
+        profile = get_or_create_profile(user)
         profile.role = role
         profile.phone = phone
         profile.bio = bio
         if photo:
             profile.photo = photo
         profile.save()
-        _sync_realtor_for_profile(profile)
+        sync_realtor_for_profile(profile)
 
         auth.login(request, user)
         messages.success(request, "Registration successful. You are now logged in.")
-        return redirect(_dashboard_name_for_role(profile.role))
-
-    return render(request, "accounts/register.html")
+        return redirect(dashboard_name_for_role(profile.role))
 
 
-def login(request):
-    authenticated_redirect = _redirect_if_authenticated(request)
-    if authenticated_redirect:
-        return authenticated_redirect
+class LoginView(RedirectAuthenticatedMixin, View):
+    template_name = "accounts/login.html"
 
-    if request.method == "POST":
+    def get(self, request):
+        return render(request, self.template_name)
+
+    def post(self, request):
         username = request.POST["username"]
         password = request.POST["password"]
         user = auth.authenticate(username=username, password=password)
         if user is None:
             messages.error(request, "Invalid credentials")
             return redirect("login")
-        profile = _get_or_create_profile(user)
+
+        profile = get_or_create_profile(user)
         auth.login(request, user)
         messages.success(request, "You are now logged in")
-        return redirect(_dashboard_name_for_role(profile.role))
-    return render(request, "accounts/login.html")
+        return redirect(dashboard_name_for_role(profile.role))
 
 
-def logout(request):
-    if request.method == "POST":
+class LogoutView(View):
+    def get(self, request):
+        return redirect("index")
+
+    def post(self, request):
         auth.logout(request)
         messages.success(request, "You are now logged out")
-    return redirect("index")
+        return redirect("index")
 
 
-@login_required(login_url="login")
-def dashboard(request):
-    profile = _get_or_create_profile(request.user)
-    if profile.role != UserProfile.ROLE_USER:
-        return redirect(_dashboard_name_for_role(profile.role))
+class DashboardView(LoginRequiredMixin, View):
+    login_url = "login"
 
-    user_contacts = Contact.objects.order_by("-contact_date").filter(user_id=request.user.id)
-    context = {"contacts": user_contacts, "profile": profile}
-    return render(request, "accounts/dashboard.html", context)
+    def get(self, request):
+        profile = get_or_create_profile(request.user)
+        if profile.role != UserProfile.ROLE_USER:
+            return redirect(dashboard_name_for_role(profile.role))
 
-
-@login_required(login_url="login")
-def agent_dashboard(request):
-    profile = _get_or_create_profile(request.user)
-    if profile.role != UserProfile.ROLE_AGENT:
-        messages.error(request, "Only agents can access this dashboard")
-        return redirect("dashboard")
-
-    my_listings = Listing.objects.filter(owner_profile=profile).order_by("-list_date")
-    listing_ids = my_listings.values_list("id", flat=True)
-    inquiries = Contact.objects.filter(listing_id__in=listing_ids).order_by("-contact_date")
-    context = {
-        "profile": profile,
-        "listings": my_listings,
-        "inquiries": inquiries,
-    }
-    return render(request, "accounts/agent_dashboard.html", context)
+        user_contacts = Contact.objects.order_by("-contact_date").filter(
+            user_id=request.user.id
+        )
+        context = {"contacts": user_contacts, "profile": profile}
+        return render(request, "accounts/dashboard.html", context)
 
 
-@login_required(login_url="login")
-def developer_dashboard(request):
-    profile = _get_or_create_profile(request.user)
-    if profile.role != UserProfile.ROLE_DEVELOPER:
-        messages.error(request, "Only developers can access this dashboard")
-        return redirect("dashboard")
+class AgentDashboardView(LoginRequiredMixin, View):
+    login_url = "login"
 
-    my_listings = Listing.objects.filter(owner_profile=profile).order_by("-list_date")
-    listing_count = my_listings.count()
-    total_value = sum(item.price for item in my_listings)
-    context = {
-        "profile": profile,
-        "listings": my_listings,
-        "listing_count": listing_count,
-        "total_value": total_value,
-    }
-    return render(request, "accounts/developer_dashboard.html", context)
+    def get(self, request):
+        profile = get_or_create_profile(request.user)
+        if profile.role != UserProfile.ROLE_AGENT:
+            messages.error(request, "Only agents can access this dashboard")
+            return redirect("dashboard")
+
+        my_listings = Listing.objects.filter(owner_profile=profile).order_by("-list_date")
+        listing_ids = my_listings.values_list("id", flat=True)
+        inquiries = Contact.objects.filter(listing_id__in=listing_ids).order_by(
+            "-contact_date"
+        )
+        context = {
+            "profile": profile,
+            "listings": my_listings,
+            "inquiries": inquiries,
+        }
+        return render(request, "accounts/agent_dashboard.html", context)
 
 
-@login_required(login_url="login")
-def edit_profile(request):
-    profile = _get_or_create_profile(request.user)
-    if request.method == "POST":
+class DeveloperDashboardView(LoginRequiredMixin, View):
+    login_url = "login"
+
+    def get(self, request):
+        profile = get_or_create_profile(request.user)
+        if profile.role != UserProfile.ROLE_DEVELOPER:
+            messages.error(request, "Only developers can access this dashboard")
+            return redirect("dashboard")
+
+        my_listings = Listing.objects.filter(owner_profile=profile).order_by("-list_date")
+        listing_count = my_listings.count()
+        total_value = sum(item.price for item in my_listings)
+        context = {
+            "profile": profile,
+            "listings": my_listings,
+            "listing_count": listing_count,
+            "total_value": total_value,
+        }
+        return render(request, "accounts/developer_dashboard.html", context)
+
+
+class EditProfileView(LoginRequiredMixin, View):
+    login_url = "login"
+
+    def get(self, request):
+        profile = get_or_create_profile(request.user)
+        return render(request, "accounts/edit_profile.html", {"profile": profile})
+
+    def post(self, request):
+        profile = get_or_create_profile(request.user)
         request.user.first_name = request.POST.get("first_name", request.user.first_name)
         request.user.last_name = request.POST.get("last_name", request.user.last_name)
         request.user.email = request.POST.get("email", request.user.email)
         request.user.save()
 
-        _update_profile_from_request(profile, request)
-        _sync_realtor_for_profile(profile)
+        update_profile_from_request(profile, request)
+        sync_realtor_for_profile(profile)
         messages.success(request, "Profile updated")
-        return redirect(_dashboard_name_for_role(profile.role))
-
-    return render(request, "accounts/edit_profile.html", {"profile": profile})
+        return redirect(dashboard_name_for_role(profile.role))
 
 
-@login_required(login_url="login")
-def delete_inquiry(request, inquiry_id):
-    inquiry = get_object_or_404(Contact, id=inquiry_id, user_id=request.user.id)
-    inquiry.delete()
-    messages.success(request, "Inquiry removed")
-    return redirect("dashboard")
+class DeleteInquiryView(LoginRequiredMixin, View):
+    login_url = "login"
+
+    def handle(self, request, inquiry_id):
+        inquiry = get_object_or_404(Contact, id=inquiry_id, user_id=request.user.id)
+        inquiry.delete()
+        messages.success(request, "Inquiry removed")
+        return redirect("dashboard")
+
+    def get(self, request, inquiry_id):
+        return self.handle(request, inquiry_id)
+
+    def post(self, request, inquiry_id):
+        return self.handle(request, inquiry_id)
 
 
-@login_required(login_url="login")
-def upgrade_role(request):
-    profile = _get_or_create_profile(request.user)
-    if profile.role != UserProfile.ROLE_USER:
-        messages.error(request, "Only normal users can upgrade account type")
-        return redirect(_dashboard_name_for_role(profile.role))
+class UpgradeRoleView(LoginRequiredMixin, View):
+    login_url = "login"
+    template_name = "accounts/upgrade_role.html"
 
-    if request.method == "POST":
+    def get(self, request):
+        profile = get_or_create_profile(request.user)
+        if profile.role != UserProfile.ROLE_USER:
+            messages.error(request, "Only normal users can upgrade account type")
+            return redirect(dashboard_name_for_role(profile.role))
+        return render(request, self.template_name, {"profile": profile})
+
+    def post(self, request):
+        profile = get_or_create_profile(request.user)
+        if profile.role != UserProfile.ROLE_USER:
+            messages.error(request, "Only normal users can upgrade account type")
+            return redirect(dashboard_name_for_role(profile.role))
+
         new_role = request.POST.get("role")
         if new_role not in {UserProfile.ROLE_AGENT, UserProfile.ROLE_DEVELOPER}:
             messages.error(request, "Select a valid role")
             return redirect("upgrade_role")
 
+        # Upgrade shares the same profile sync path used by edit/register so
+        # realtor data stays in sync whenever a user becomes agent/developer.
         profile.role = new_role
-        _update_profile_from_request(profile, request)
-        _sync_realtor_for_profile(profile)
+        update_profile_from_request(profile, request)
+        sync_realtor_for_profile(profile)
         messages.success(request, "Account upgraded successfully")
-        return redirect(_dashboard_name_for_role(profile.role))
-
-    return render(request, "accounts/upgrade_role.html", {"profile": profile})
-
+        return redirect(dashboard_name_for_role(profile.role))
